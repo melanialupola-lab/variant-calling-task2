@@ -1,0 +1,3 @@
+ALL   TP: 320 FP: 0 FN: 0 Precision: 1.0 Recall: 1.0
+SNPs  TP: 300 FP: 0 FN: 0 Precision: 1.0 Recall: 1.0
+INDEL TP: 20 FP: 0 FN: 0 Precision: 1.0 Recall: 1.0
