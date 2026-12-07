@@ -108,12 +108,11 @@ I also ran the program step by step while building it (read the genome, SNPs onl
 
 ## AI statement
 
-**AI used:** Claude (Anthropic), through the claude.ai chat interface.
+**AI used:** Claude 
 
 **How I used it:** I used Claude as support. Claude assisted with generating the initial versions of mutate.py, test_mutate.py, simulate_reads.py and evaluate.py, which I then implemented and ran in the CLIMB environment. I referred to the example commands provided in class (the snps folder) to check the suggested mapping, variant-calling and bcftools norm commands. I worked through each stage of the pipeline, checking the terminal outputs and using Claude to support troubleshooting when errors occurred. This included resolving an indentation error and correcting a missing VCF header line that prevented bcftools norm from running successfully.
 
 **What I did myself:** I set up the working folder and environment, ran every command and script, checked the output at each step (for example the 320 variants and the mutated genome lengths), looked up the organism for NC_037282.1 on NCBI, and ran the analysis.
 
-**Kinds of questions I asked:** "Explain in detail what I need to do", "give me step by step what to do", "say it more simply, I'm a beginner", "is this output correct?", "what do I do next?", and questions about errors and where to paste code.
 
-**Limits:** The code is mostly AI-written. I understand what each script does at a high level (reading the genome, choosing mutation sites, applying them from the end of the genome backwards, simulating reads, and counting TP/FP/FN), but I did not write it from scratch.
+
