@@ -106,6 +106,76 @@ I also ran the program step by step while building it (read the genome, SNPs onl
 - I used one random seed, so these numbers come from a single simulated run. A different seed could miss different variants.
 - bcftools assumed diploid samples, and the calls came out as `1/1` (homozygous alternate). This is expected because every planted mutation is present in every read.
 
+
+
+# Part 2: Variant calling pipeline
+
+## What the pipeline does
+
+`pipeline.sh` takes a reference FASTA and either one (single-end) or two (paired-end) Illumina read files, and runs:
+
+1. Mapping with minimap2 (`-ax sr`), then samtools sort and index
+2. Variant calling with bcftools (`mpileup | call -vc`), then `bcftools norm`
+3. Variant calling with snippy (which uses bwa and freebayes), then `bcftools norm`
+4. `combine_vcfs.py`, which merges the two VCFs into one and gives every record a trust score
+
+Usage: `bash pipeline.sh ref.fasta output_name reads_1.fastq [reads_2.fastq]`
+It must be run in the conda environment that contains snippy, minimap2, samtools and bcftools.
+
+## Combining and the trust score
+
+The two VCFs are merged as a union, keyed on (chromosome, position, REF, ALT). Snippy sometimes writes neighbouring SNPs as one multi-base change, while bcftools writes them separately, so multi-base changes of equal length are split into single SNPs before comparing.
+
+Each record gets a `TRUST` score from 0 to 1: 0.4 x (callers that found it / 2) + 0.2 x min(1, QUAL/200) + 0.2 x (fraction of reads supporting it) + 0.2 x min(1, mapping quality/60). The weights are my own choice and have not been calibrated against anything. If a value is missing, a neutral default is used.
+
+## Results on simulated data (E. coli K-12, 320 planted variants, 30x single-end reads)
+
+| Caller | TP | FP | FN | Precision | Recall (all) | Recall SNPs | Recall indels |
+|---|---|---|---|---|---|---|---|
+| bcftools | 315 | 0 | 5 | 1.000 | 0.984 | 0.987 | 0.95 |
+| snippy | 312 | 0 | 8 | 1.000 | 0.975 | 0.977 | 0.95 |
+| combined | 315 | 0 | 5 | 1.000 | 0.984 | 0.987 | 0.95 |
+
+Both VCFs were normalised with `bcftools norm` before scoring, because the same indel can be written in different ways. Without this, snippy's raw output scored 9 false positives only because of how indels were written.
+
+**Is the combined VCF better than either caller alone?** Better than snippy, but not better than bcftools. Every one of snippy's 312 calls was also found by bcftools, so the union is identical to bcftools. Neither caller made a false positive, so there was nothing for combining to fix. This simulated data therefore cannot show whether the trust score helps.
+
+**The 5 missed variants** were missed by both callers. I checked one of them (position 3,425,949): all 27 reads covering it have mapping quality 0, meaning the mapper could not place them uniquely. The other four are in the same kinds of regions (three lie within 1.4 kb of each other) but I did not check each one. This looks like a repeated region, probably a ribosomal RNA operon (from my knowledge of the E. coli genome, not checked here). Short reads cannot be placed uniquely there, so a variant is missed.
+
+## Results on real data (SRR25083113, paired-end, against the K-12 reference)
+
+| | Variants |
+|---|---|
+| bcftools | 69,924 |
+| snippy | 67,377 |
+| found by both | 66,332 |
+| bcftools only | 3,592 |
+| snippy only | 1,045 |
+| combined (union) | 70,969 |
+
+Trust scores: 66,353 high (0.8 or above), 4,162 medium (0.5 to 0.8), 454 low (under 0.5).
+
+There is no truth set for this data, so I cannot calculate precision or recall. The large number of variants is expected if the sample is a different strain from K-12, but I have not confirmed which strain it is. Snippy also marked 2,874 sites as heterozygous, which is unusual for a bacterium and I did not investigate it.
+
+**A problem I found and fixed:** at first only 47,350 variants were shared, and 8,239 of the 8,561 snippy-only calls were multi-base changes. This was a representation difference, not a real disagreement. After splitting multi-base changes into SNPs, the shared count rose to 66,332.
+
+## Does `samtools tview` support the scores?
+
+I checked two variants, so this is a small sample.
+
+- Position 58 (G>C), trust 0.993, found by both callers: all 18 reads covering it show C, on both the forward and reverse strands.
+- Position 2,818,284 (C>T), trust 0.415, found by bcftools only (QUAL about 3): only about 19% of the 23 reads show T, and they appear to be on the reverse strand only.
+
+In both cases the read evidence agrees with the score. Two variants cannot show that the score is reliable in general.
+
+## Limitations
+
+- The trust score weights are not calibrated, and the simulated data has no false positives, so it cannot test them.
+- The simulated reads are perfect (no sequencing errors), so they are easier than real data.
+- Variants in repeated regions are missed by both callers.
+- Two callers that both use mapping can share the same mistakes, so agreement is not proof that a variant is real.
+
+
 ## AI statement
 
 **AI used:** Claude 
@@ -113,6 +183,3 @@ I also ran the program step by step while building it (read the genome, SNPs onl
 **How I used it:** I used Claude as support. Claude assisted with generating the initial versions of mutate.py, test_mutate.py, simulate_reads.py and evaluate.py, which I then implemented and ran in the CLIMB environment. I referred to the example commands provided in class (the snps folder) to check the suggested mapping, variant-calling and bcftools norm commands. I worked through each stage of the pipeline, checking the terminal outputs and using Claude to support troubleshooting when errors occurred. This included resolving an indentation error and correcting a missing VCF header line that prevented bcftools norm from running successfully.
 
 **What I did myself:** I set up the working folder and environment, ran every command and script, checked the output at each step (for example the 320 variants and the mutated genome lengths), looked up the organism for NC_037282.1 on NCBI, and ran the analysis.
-
-
-
